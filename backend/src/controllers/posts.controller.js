@@ -1,4 +1,5 @@
 export {
+    DELETE_delete_comment,
     DELETE_delete_post,
     DELETE_unlike,
     GET_comments,
@@ -10,5 +11,6 @@ export {
     POST_create_comment,
     POST_create_post,
     POST_like,
+    PUT_update_comment,
     PUT_update_post
 } from '../services/posts.service.js';

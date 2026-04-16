@@ -16,7 +16,9 @@ export default function Sidebar() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<{ id: number; username: string; email: string }[]>([])
+  const [results, setResults] = useState<
+    { id: number; username: string; email: string; avatar_url?: string }[]
+  >([])
   const [showResults, setShowResults] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -92,7 +94,6 @@ export default function Sidebar() {
           Cài đặt
         </NavLink>
 
-        {/* Sidebar search */}
         <div id="sidebar-search" className="relative mt-2">
           <input
             type="text"
@@ -109,7 +110,7 @@ export default function Sidebar() {
                   onClick={() => { navigate(`/profile/${u.id}`); setQuery(''); setShowResults(false) }}
                   className="w-full flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-dark-bg text-left"
                 >
-                  <Avatar username={u.username} size="sm" />
+                  <Avatar username={u.username} avatarUrl={u.avatar_url} size="sm" />
                   <span className="text-sm font-medium text-gray-900 dark:text-dark-text truncate">{u.username}</span>
                 </button>
               ))}

@@ -1,5 +1,6 @@
 export {
     POST_auth_login,
+    POST_auth_logout,
     POST_auth_refresh,
     POST_auth_register
 } from './auth.controller.js';
@@ -16,6 +17,7 @@ export {
 } from './users.controller.js';
 
 export {
+    DELETE_delete_comment,
     DELETE_delete_post,
     DELETE_unlike,
     GET_comments,
@@ -27,6 +29,7 @@ export {
     POST_create_comment,
     POST_create_post,
     POST_like,
+    PUT_update_comment,
     PUT_update_post
 } from './posts.controller.js';
 

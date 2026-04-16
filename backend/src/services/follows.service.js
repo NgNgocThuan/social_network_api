@@ -64,7 +64,8 @@ export async function GET_followers(req, res, userId) {
         id: r.id,
         username: r.username,
         email: r.email,
-        created_at: r.created_at
+        created_at: r.createdurl,
+        avatar_url: r.avatar_url
     }));
     const next_cursor =
         hasMore && items.length > 0
@@ -87,7 +88,8 @@ export async function GET_following(req, res, userId) {
         id: r.id,
         username: r.username,
         email: r.email,
-        created_at: r.created_at
+        created_at: r.created_at,
+        avatar_url: r.avatar_url
     }));
     const next_cursor =
         hasMore && items.length > 0

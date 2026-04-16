@@ -7,7 +7,9 @@ import {
     ok
 } from '../controllers/shared.controller.js';
 import {
+    decrementCommentsCount,
     decrementLikesCount,
+    deleteCommentById,
     deleteLike,
     deletePost,
     incrementCommentsCount,
@@ -17,6 +19,7 @@ import {
     insertPost,
     insertPostTopics,
     replacePostTopics,
+    selectCommentById,
     selectComments,
     selectExplorePosts,
     selectFeedPosts,
@@ -28,6 +31,7 @@ import {
     selectPreferenceTopicIds,
     selectSearchPosts,
     selectTopicsMap,
+    updateCommentContent,
     updatePostContent
 } from '../repositories/posts.repository.js';
 
@@ -35,6 +39,7 @@ function mapPost(post, topicsMap, extra = {}) {
     return {
         id: post.id,
         content: post.content,
+        image_url: post.image_url || null,
         author_id: post.author_id,
         created_at: post.created_at,
         updated_at: post.updated_at,
@@ -45,6 +50,7 @@ function mapPost(post, topicsMap, extra = {}) {
             id: post['author.id'],
             username: post['author.username'],
             email: post['author.email'],
+            avatar_url: post['author.avatar_url'],
             date_of_birth: post['author.date_of_birth'],
             is_admin: post['author.is_admin'],
             created_at: post['author.created_at']
@@ -61,6 +67,7 @@ function mapComment(comment) {
         author_id: comment.author_id,
         parent_id: comment.parent_id,
         created_at: comment.created_at,
+        updated_at: comment.updated_at || comment.created_at,
         author: {
             id: comment['author.id'],
             username: comment['author.username'],
@@ -84,14 +91,10 @@ export async function GET_feed(req, res) {
     const { rows: posts, hasMore } = await selectFeedPosts(cursor, limit);
 
     const items = posts.map((post) => {
-        const postTopicIds = (topicsMap[post.id] || []).map(
-            (topic) => topic.id
-        );
+        const postTopicIds = (topicsMap[post.id] || []).map((topic) => topic.id);
         let score = 0;
         if (followingIds.includes(post.author_id)) score += 1;
-        if (postTopicIds.some((id) => preferredTopicIds.includes(id))) {
-            score += 2;
-        }
+        if (postTopicIds.some((id) => preferredTopicIds.includes(id))) score += 2;
         return mapPost(post, topicsMap, { feed_score: score });
     });
 
@@ -103,6 +106,7 @@ export async function GET_feed(req, res) {
 
     const next_cursor =
         hasMore && items.length > 0 ? items[items.length - 1].created_at : null;
+
     return ok(res, { items, next_cursor });
 }
 
@@ -120,6 +124,7 @@ export async function GET_search_posts(req, res) {
 
     const next_cursor =
         hasMore && items.length > 0 ? items[items.length - 1].created_at : null;
+
     return ok(res, { items, next_cursor });
 }
 
@@ -131,15 +136,12 @@ export async function GET_explore(req, res) {
     const limit = parseInt(req.query.limit || '10', 10);
 
     const topicsMap = await selectTopicsMap();
-    const { rows: posts, hasMore } = await selectExplorePosts(
-        topicId,
-        cursor,
-        limit
-    );
+    const { rows: posts, hasMore } = await selectExplorePosts(topicId, cursor, limit);
     const items = posts.map((post) => mapPost(post, topicsMap));
 
     const next_cursor =
         hasMore && items.length > 0 ? items[items.length - 1].created_at : null;
+
     return ok(res, { items, next_cursor });
 }
 
@@ -147,29 +149,27 @@ export async function POST_create_post(req, res) {
     const user = await getUserFromToken(req);
     if (!user) return err(res, 401, 'Could not validate credentials');
 
-    const body = req.body;
-    const { content, topic_ids } = body;
+    const { content, topic_ids, image_url } = req.body;
 
-    if (
-        !content ||
-        typeof content !== 'string' ||
-        content.trim().length === 0
-    ) {
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
         return err(res, 400, 'Content is required');
     }
+
     if (content.trim().length > 5000) {
         return err(res, 400, 'Content must not exceed 5000 characters');
     }
 
-    const post = await insertPost(content, user.id);
+    const post = await insertPost(content.trim(), image_url, user.id);
     if (topic_ids?.length) {
         await insertPostTopics(post.id, topic_ids);
     }
 
     const topicsRows = await selectPostTopicsForPost(post.id);
+
     return created(res, {
         id: post.id,
         content: post.content,
+        image_url: post.image_url || null,
         author_id: post.author_id,
         created_at: post.created_at,
         updated_at: post.updated_at,
@@ -180,6 +180,7 @@ export async function POST_create_post(req, res) {
             id: user.id,
             username: user.username,
             email: user.email,
+            avatar_url: user.avatar_url || null,
             date_of_birth: user.date_of_birth,
             is_admin: user.is_admin,
             created_at: user.created_at
@@ -197,8 +198,7 @@ export async function PUT_update_post(req, res, postId) {
         return err(res, 403, 'You are not authorized to update this post');
     }
 
-    const body = req.body;
-    const { content, topic_ids } = body;
+    const { content, topic_ids, image_url } = req.body;
 
     if (
         content !== undefined &&
@@ -207,15 +207,22 @@ export async function PUT_update_post(req, res, postId) {
         return err(res, 400, 'Content must not exceed 5000 characters');
     }
 
-    const post = await updatePostContent(postId, content);
+    const post = await updatePostContent(
+        postId,
+        content !== undefined ? content.trim() : undefined,
+        image_url
+    );
+
     if (topic_ids !== undefined) {
         await replacePostTopics(postId, topic_ids);
     }
 
     const topicsRows = await selectPostTopicsForPost(postId);
+
     return ok(res, {
         id: post.id,
         content: post.content,
+        image_url: post.image_url || null,
         author_id: post.author_id,
         created_at: post.created_at,
         updated_at: post.updated_at,
@@ -226,6 +233,7 @@ export async function PUT_update_post(req, res, postId) {
             id: user.id,
             username: user.username,
             email: user.email,
+            avatar_url: user.avatar_url || null,
             date_of_birth: user.date_of_birth,
             is_admin: user.is_admin,
             created_at: user.created_at
@@ -254,9 +262,11 @@ export async function GET_post(req, res, id) {
     if (!post) return err(res, 404, 'Post not found');
 
     const topicsRows = await selectPostTopicsForPost(id);
+
     return ok(res, {
         id: post.id,
         content: post.content,
+        image_url: post.image_url || null,
         author_id: post.author_id,
         created_at: post.created_at,
         updated_at: post.updated_at,
@@ -267,6 +277,7 @@ export async function GET_post(req, res, id) {
             id: post['author.id'],
             username: post['author.username'],
             email: post['author.email'],
+            avatar_url: post['author.avatar_url'],
             date_of_birth: post['author.date_of_birth'],
             is_admin: post['author.is_admin'],
             created_at: post['author.created_at']
@@ -279,39 +290,30 @@ export async function GET_comments(req, res, postId) {
 
     const cursor = req.query.cursor;
     const limit = parseInt(req.query.limit || '20', 10);
-    const { rows: comments, hasMore } = await selectComments(
-        postId,
-        cursor,
-        limit
-    );
-    const items = comments.map(mapComment);
+
+    const { rows, hasMore } = await selectComments(postId, cursor, limit);
+    const comments = rows.map(mapComment);
+
     const next_cursor =
-        hasMore && items.length > 0 ? String(items[items.length - 1].id) : null;
-    return ok(res, { comments: items, next_cursor });
+        hasMore && comments.length > 0 ? String(comments[comments.length - 1].id) : null;
+
+    return ok(res, { comments, next_cursor });
 }
 
 export async function POST_create_comment(req, res, postId) {
     const user = await getUserFromToken(req);
     if (!user) return err(res, 401, 'Could not validate credentials');
 
-    const post = await selectPostAuthor(postId);
+    const { content, parent_id } = req.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+        return err(res, 400, 'Content is required');
+    }
+
+    const post = await selectPostById(postId);
     if (!post) return err(res, 404, 'Post not found');
 
-    const body = req.body;
-    const { content, parent_id } = body;
-
-    if (
-        !content ||
-        typeof content !== 'string' ||
-        content.trim().length === 0
-    ) {
-        return err(res, 400, 'Comment content is required');
-    }
-    if (content.trim().length > 1000) {
-        return err(res, 400, 'Comment must not exceed 1000 characters');
-    }
-
-    const comment = await insertComment(content, postId, user.id, parent_id);
+    const comment = await insertComment(content.trim(), postId, user.id, parent_id);
     await incrementCommentsCount(postId);
 
     if (post.author_id !== user.id) {
@@ -321,7 +323,8 @@ export async function POST_create_comment(req, res, postId) {
             {
                 actor_id: user.id,
                 actor_username: user.username,
-                post_id: Number(postId)
+                post_id: Number(postId),
+                comment_id: comment.id
             },
             user.avatar_url
         );
@@ -334,18 +337,78 @@ export async function POST_create_comment(req, res, postId) {
         author_id: comment.author_id,
         parent_id: comment.parent_id,
         created_at: comment.created_at,
+        updated_at: comment.updated_at || comment.created_at,
         author: {
             id: user.id,
             username: user.username,
             email: user.email,
+            avatar_url: user.avatar_url || null,
             created_at: user.created_at
         }
     });
 }
 
+export async function PUT_update_comment(req, res, postId, commentId) {
+    const user = await getUserFromToken(req);
+    if (!user) return err(res, 401, 'Could not validate credentials');
+
+    const { content } = req.body;
+    if (!content || typeof content !== 'string' || !content.trim()) {
+        return err(res, 400, 'Content is required');
+    }
+
+    const comment = await selectCommentById(commentId);
+    if (!comment || Number(comment.post_id) !== Number(postId)) {
+        return err(res, 404, 'Comment not found');
+    }
+
+    if (comment.author_id !== user.id) {
+        return err(res, 403, 'You are not authorized to update this comment');
+    }
+
+    const updated = await updateCommentContent(commentId, content.trim());
+
+    return ok(res, {
+        id: updated.id,
+        content: updated.content,
+        post_id: updated.post_id,
+        author_id: updated.author_id,
+        parent_id: updated.parent_id,
+        created_at: updated.created_at,
+        updated_at: updated.updated_at || updated.created_at,
+        author: {
+            id: user.id,
+            username: user.username,
+            email: user.email,
+            avatar_url: user.avatar_url || null,
+            created_at: user.created_at
+        }
+    });
+}
+
+export async function DELETE_delete_comment(req, res, postId, commentId) {
+    const user = await getUserFromToken(req);
+    if (!user) return err(res, 401, 'Could not validate credentials');
+
+    const comment = await selectCommentById(commentId);
+    if (!comment || Number(comment.post_id) !== Number(postId)) {
+        return err(res, 404, 'Comment not found');
+    }
+
+    if (comment.author_id !== user.id) {
+        return err(res, 403, 'You are not authorized to delete this comment');
+    }
+
+    await deleteCommentById(commentId);
+    await decrementCommentsCount(postId);
+
+    return noContent(res);
+}
+
 export async function GET_like_status(req, res, postId) {
     const user = await getUserFromToken(req);
     if (!user) return err(res, 401, 'Could not validate credentials');
+
     const liked = await selectLikeStatus(user.id, postId);
     return ok(res, { liked });
 }
@@ -360,6 +423,7 @@ export async function POST_like(req, res, postId) {
     try {
         await insertLike(user.id, postId);
         await incrementLikesCount(postId);
+
         if (post.author_id !== user.id) {
             await createNotification(
                 post.author_id,
@@ -372,6 +436,7 @@ export async function POST_like(req, res, postId) {
                 user.avatar_url
             );
         }
+
         return created(res, { liked: true });
     } catch (error) {
         if (error.code === '23505') return err(res, 400, 'Already liked');
@@ -385,6 +450,7 @@ export async function DELETE_unlike(req, res, postId) {
 
     const removed = await deleteLike(user.id, postId);
     if (!removed) return err(res, 404, 'Like not found');
+
     await decrementLikesCount(postId);
     return ok(res, { liked: false });
 }

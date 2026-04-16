@@ -11,7 +11,7 @@ export default function Navbar() {
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<{ id: number; username: string; email: string }[]>([])
+  const [results, setResults] = useState<{ id: number; username: string; email: string; avatar_url?: string }[]>([])
   const [showDropdown, setShowDropdown] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [, setShowNotifications] = useState(false)
@@ -76,7 +76,7 @@ export default function Navbar() {
                   onClick={() => handleResultClick(u.id)}
                   className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-dark-bg transition-colors text-left"
                 >
-                  <Avatar username={u.username} size="sm" />
+                  <Avatar username={u.username} avatarUrl={u.avatar_url} size="sm" />
                   <div className="min-w-0">
                     <div className="font-medium text-gray-900 dark:text-dark-text text-sm truncate">{u.username}</div>
                     <div className="text-xs text-gray-400 truncate">{u.email}</div>
@@ -120,7 +120,7 @@ export default function Navbar() {
           {user && (
             <div className="hidden sm:flex items-center gap-2">
               <Link to={`/profile/${user.id}`}>
-                <Avatar username={user.username} size="sm" />
+                <Avatar username={user.username} avatarUrl={user.avatar_url} size="sm" />
               </Link>
               <span className="text-sm text-gray-700 dark:text-dark-text font-medium">{user.username}</span>
             </div>

@@ -53,7 +53,11 @@ export const usersApi = {
     return res.data
   },
 
-  updateMe: async (data: { username?: string; date_of_birth?: string }): Promise<User> => {
+  /*updateMe: async (data: { username?: string; date_of_birth?: string }): Promise<User> => {
+    const res = await api.put<User>('/users/me', data)
+    return res.data
+  },*/
+  updateMe: async (data: { username?: string; date_of_birth?: string; avatar_url?: string }): Promise<User> => {
     const res = await api.put<User>('/users/me', data)
     return res.data
   },

@@ -23,7 +23,9 @@ function mapBookmarkPost(post, topicsMap) {
             email: post['author.email'],
             date_of_birth: post['author.date_of_birth'],
             is_admin: post['author.is_admin'],
-            created_at: post['author.created_at']
+            created_at: post['author.created_at'],
+            avatar_url: post['author.avatar_url'],
+            image_url: post.image_url || null
         }
     };
 }

@@ -23,7 +23,7 @@ export function verifyToken(token) {
         return null;
     }
 }
-
+/*
 export async function getUserFromToken(req) {
     const auth = req.headers.authorization;
     const tokenFromQuery = req.query?.access_token;
@@ -38,6 +38,25 @@ export async function getUserFromToken(req) {
 
 export function ok(res, data) {
     res.json(data);
+}*/
+export async function getUserFromToken(req) {
+    const auth = req.headers.authorization;
+    const tokenFromQuery = req.query?.access_token;
+    const token =
+        auth && auth.startsWith('Bearer ') ? auth.slice(7) : tokenFromQuery;
+
+    if (!token) return null;
+
+    const payload = verifyToken(token);
+    if (!payload) return null;
+
+    if (payload.type !== 'access') return null;
+
+    const { rows } = await sql`
+      SELECT * FROM users
+      WHERE id = ${payload.sub}`;
+
+    return rows[0] || null;
 }
 
 export function created(res, data) {
@@ -57,7 +76,9 @@ export function rateLimitResponse(res, retryAfter) {
         .set('Retry-After', String(retryAfter))
         .json({ detail: 'Too many requests. Please try again later.' });
 }
-
+export function ok(res, data = {}) {
+    return res.status(200).json(data);
+}
 export const notificationClients = new Map();
 
 function writeSseEvent(res, event, data) {

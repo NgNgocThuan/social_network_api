@@ -10,7 +10,7 @@ if (process.env.POSTGRES_URL) {
   _sql = client
 } else if (process.env.DATABASE_URL) {
   const postgres = (await import('postgres')).default
-  _sql = postgres(process.env.DATABASE_URL)
+  _sql = postgres(process.env.DATABASE_URL, { prepare: false })
 } else {
   console.warn('⚠️  Neither POSTGRES_URL nor DATABASE_URL set')
   _sql = null
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS users (
   hashed_password VARCHAR(255) NOT NULL,
   date_of_birth DATE DEFAULT NULL,
   is_admin BOOLEAN DEFAULT FALSE,
-  avatar_url VARCHAR(500) DEFAULT NULL,
+  avatar_url TEXT DEFAULT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS topics (
 CREATE TABLE IF NOT EXISTS posts (
   id SERIAL PRIMARY KEY,
   content TEXT NOT NULL,
+  image_url TEXT DEFAULT NULL,
   author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   likes_count INTEGER DEFAULT 0,
   comments_count INTEGER DEFAULT 0,
@@ -120,7 +121,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type VARCHAR(50) NOT NULL,
   data JSONB DEFAULT '{}',
-  actor_avatar_url VARCHAR(500) DEFAULT NULL,
+  actor_avatar_url TEXT DEFAULT NULL,
   is_read BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -196,6 +197,8 @@ export async function initDb() {
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE',
     'ALTER TABLE users ALTER COLUMN avatar_url SET DEFAULT NULL',
     'ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()',
+    'ALTER TABLE posts ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT NULL',
+    'ALTER TABLE users ALTER COLUMN avatar_url TYPE TEXT',
   ]
   for (const step of migrationSteps) {
     try {

@@ -28,6 +28,7 @@ import {
     GET_user_profile,
     GET_users_me,
     POST_auth_login,
+    POST_auth_logout,
     POST_auth_refresh,
     POST_auth_register,
     POST_bookmark,
@@ -40,7 +41,9 @@ import {
     PUT_notifications_read_all,
     PUT_update_me,
     PUT_update_post,
-    PUT_update_preferences
+    PUT_update_preferences,
+    DELETE_delete_comment,
+    PUT_update_comment
 } from '../controllers/api.controller.js';
 
 const router = express.Router();
@@ -95,6 +98,7 @@ router.post('/api/v1/auth/login', POST_auth_login);
 router.post('/api/v1/auth/register', POST_auth_register);
 router.post('/api/v1/auth/refresh', POST_auth_refresh);
 router.post('/api/v1/posts/', POST_create_post);
+router.post('/api/v1/auth/logout', POST_auth_logout);
 router.post('/api/v1/posts/:id/comments/', (req, res) =>
     POST_create_comment(req, res, req.params.id)
 );
@@ -110,6 +114,9 @@ router.post('/api/v1/bookmarks/posts/:id/', (req, res) =>
 );
 
 // PUT routes
+router.put('/api/v1/posts/:postId/comments/:commentId', (req, res) =>
+    PUT_update_comment(req, res, req.params.postId, req.params.commentId)
+);
 router.put('/api/v1/posts/:id', (req, res) =>
     PUT_update_post(req, res, req.params.id)
 );
@@ -121,6 +128,9 @@ router.put('/api/v1/notifications/:id/read', (req, res) =>
 );
 
 // DELETE routes
+router.delete('/api/v1/posts/:postId/comments/:commentId', (req, res) =>
+    DELETE_delete_comment(req, res, req.params.postId, req.params.commentId)
+);
 router.delete('/api/v1/posts/:id', (req, res) =>
     DELETE_delete_post(req, res, req.params.id)
 );

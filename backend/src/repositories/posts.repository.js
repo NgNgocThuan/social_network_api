@@ -27,13 +27,28 @@ export async function selectTopicsMap() {
     return topicsMap;
 }
 
+/*const authorSelect = `
+  u.id as "author.id",
+  u.username as "author.username",
+  u.email as "author.email",
+  u.avatar_url as "author.avatar_url",
+  u.date_of_birth as "author.date_of_birth",
+  u.is_admin as "author.is_admin",
+  u.created_at as "author.created_at"
+`;*/
+
 export async function selectFeedPosts(cursor, limit) {
     let query;
     if (cursor) {
         query = sql`
       SELECT p.*,
-        u.id as "author.id", u.username as "author.username", u.email as "author.email",
-        u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+        u.id as "author.id",
+        u.username as "author.username",
+        u.email as "author.email",
+        u.avatar_url as "author.avatar_url",
+        u.date_of_birth as "author.date_of_birth",
+        u.is_admin as "author.is_admin",
+        u.created_at as "author.created_at"
       FROM posts p
       JOIN users u ON u.id = p.author_id
       WHERE p.created_at < ${cursor}
@@ -42,8 +57,13 @@ export async function selectFeedPosts(cursor, limit) {
     } else {
         query = sql`
       SELECT p.*,
-        u.id as "author.id", u.username as "author.username", u.email as "author.email",
-        u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+        u.id as "author.id",
+        u.username as "author.username",
+        u.email as "author.email",
+        u.avatar_url as "author.avatar_url",
+        u.date_of_birth as "author.date_of_birth",
+        u.is_admin as "author.is_admin",
+        u.created_at as "author.created_at"
       FROM posts p
       JOIN users u ON u.id = p.author_id
       ORDER BY p.created_at DESC
@@ -58,8 +78,13 @@ export async function selectSearchPosts(q, cursor, limit) {
     if (cursor) {
         query = sql`
       SELECT p.*,
-        u.id as "author.id", u.username as "author.username", u.email as "author.email",
-        u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+        u.id as "author.id",
+        u.username as "author.username",
+        u.email as "author.email",
+        u.avatar_url as "author.avatar_url",
+        u.date_of_birth as "author.date_of_birth",
+        u.is_admin as "author.is_admin",
+        u.created_at as "author.created_at"
       FROM posts p
       JOIN users u ON u.id = p.author_id
       WHERE p.content ILIKE ${'%' + q + '%'} AND p.created_at < ${cursor}
@@ -68,8 +93,13 @@ export async function selectSearchPosts(q, cursor, limit) {
     } else {
         query = sql`
       SELECT p.*,
-        u.id as "author.id", u.username as "author.username", u.email as "author.email",
-        u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+        u.id as "author.id",
+        u.username as "author.username",
+        u.email as "author.email",
+        u.avatar_url as "author.avatar_url",
+        u.date_of_birth as "author.date_of_birth",
+        u.is_admin as "author.is_admin",
+        u.created_at as "author.created_at"
       FROM posts p
       JOIN users u ON u.id = p.author_id
       WHERE p.content ILIKE ${'%' + q + '%'}
@@ -87,8 +117,13 @@ export async function selectExplorePosts(topicId, cursor, limit) {
         if (cursor) {
             query = sql`
         SELECT p.*,
-          u.id as "author.id", u.username as "author.username", u.email as "author.email",
-          u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+          u.id as "author.id",
+          u.username as "author.username",
+          u.email as "author.email",
+          u.avatar_url as "author.avatar_url",
+          u.date_of_birth as "author.date_of_birth",
+          u.is_admin as "author.is_admin",
+          u.created_at as "author.created_at"
         FROM posts p
         JOIN users u ON u.id = p.author_id
         JOIN post_topics pt ON pt.post_id = p.id
@@ -98,8 +133,13 @@ export async function selectExplorePosts(topicId, cursor, limit) {
         } else {
             query = sql`
         SELECT p.*,
-          u.id as "author.id", u.username as "author.username", u.email as "author.email",
-          u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+          u.id as "author.id",
+          u.username as "author.username",
+          u.email as "author.email",
+          u.avatar_url as "author.avatar_url",
+          u.date_of_birth as "author.date_of_birth",
+          u.is_admin as "author.is_admin",
+          u.created_at as "author.created_at"
         FROM posts p
         JOIN users u ON u.id = p.author_id
         JOIN post_topics pt ON pt.post_id = p.id
@@ -110,8 +150,13 @@ export async function selectExplorePosts(topicId, cursor, limit) {
     } else if (cursor) {
         query = sql`
         SELECT p.*,
-          u.id as "author.id", u.username as "author.username", u.email as "author.email",
-          u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+          u.id as "author.id",
+          u.username as "author.username",
+          u.email as "author.email",
+          u.avatar_url as "author.avatar_url",
+          u.date_of_birth as "author.date_of_birth",
+          u.is_admin as "author.is_admin",
+          u.created_at as "author.created_at"
         FROM posts p
         JOIN users u ON u.id = p.author_id
         WHERE p.created_at < ${cursor}
@@ -120,8 +165,13 @@ export async function selectExplorePosts(topicId, cursor, limit) {
     } else {
         query = sql`
         SELECT p.*,
-          u.id as "author.id", u.username as "author.username", u.email as "author.email",
-          u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
+          u.id as "author.id",
+          u.username as "author.username",
+          u.email as "author.email",
+          u.avatar_url as "author.avatar_url",
+          u.date_of_birth as "author.date_of_birth",
+          u.is_admin as "author.is_admin",
+          u.created_at as "author.created_at"
         FROM posts p
         JOIN users u ON u.id = p.author_id
         ORDER BY p.created_at DESC
@@ -135,16 +185,25 @@ export async function selectExplorePosts(topicId, cursor, limit) {
 export async function selectPostById(id) {
     const { rows } = await sql`
     SELECT p.*,
-      u.id as "author.id", u.username as "author.username", u.email as "author.email",
-      u.date_of_birth as "author.date_of_birth", u.is_admin as "author.is_admin", u.created_at as "author.created_at"
-    FROM posts p JOIN users u ON u.id = p.author_id WHERE p.id = ${id}`;
+      u.id as "author.id",
+      u.username as "author.username",
+      u.email as "author.email",
+      u.avatar_url as "author.avatar_url",
+      u.date_of_birth as "author.date_of_birth",
+      u.is_admin as "author.is_admin",
+      u.created_at as "author.created_at"
+    FROM posts p
+    JOIN users u ON u.id = p.author_id
+    WHERE p.id = ${id}`;
     return rows[0] || null;
 }
 
 export async function selectPostTopicsForPost(postId) {
     const { rows } = await sql`
-    SELECT t.id, t.name, t.description FROM post_topics pt
-    JOIN topics t ON t.id = pt.topic_id WHERE pt.post_id = ${postId}`;
+    SELECT t.id, t.name, t.description
+    FROM post_topics pt
+    JOIN topics t ON t.id = pt.topic_id
+    WHERE pt.post_id = ${postId}`;
     return rows;
 }
 
@@ -154,10 +213,10 @@ export async function selectPostAuthor(postId) {
     return rows[0] || null;
 }
 
-export async function insertPost(content, authorId) {
+export async function insertPost(content, imageUrl, authorId) {
     const { rows } = await sql`
-    INSERT INTO posts (content, author_id)
-    VALUES (${content}, ${authorId})
+    INSERT INTO posts (content, image_url, author_id)
+    VALUES (${content}, ${imageUrl || null}, ${authorId})
     RETURNING *`;
     return rows[0];
 }
@@ -175,10 +234,11 @@ export async function replacePostTopics(postId, topicIds) {
     }
 }
 
-export async function updatePostContent(postId, content) {
+export async function updatePostContent(postId, content, imageUrl) {
     const { rows } = await sql`
     UPDATE posts SET
       content = COALESCE(${content}, content),
+      image_url = COALESCE(${imageUrl}, image_url),
       updated_at = NOW()
     WHERE id = ${postId}
     RETURNING *`;
@@ -197,24 +257,58 @@ export async function insertComment(content, postId, userId, parentId) {
     return rows[0];
 }
 
+export async function selectCommentById(commentId) {
+    const { rows } = await sql`
+    SELECT * FROM comments WHERE id = ${commentId}
+    LIMIT 1`;
+    return rows[0] || null;
+}
+
+export async function updateCommentContent(commentId, content) {
+    const { rows } = await sql`
+    UPDATE comments
+    SET content = ${content}
+    WHERE id = ${commentId}
+    RETURNING *`;
+    return rows[0] || null;
+}
+
+export async function deleteCommentById(commentId) {
+    const result = await sql`
+    DELETE FROM comments
+    WHERE id = ${commentId}
+    RETURNING *`;
+    return result.rows[0] || null;
+}
+
 export async function selectComments(postId, cursor, limit) {
     let query;
     if (cursor) {
         query = sql`
       SELECT c.*,
-        u.id as "author.id", u.username as "author.username", u.email as "author.email",
-        u.avatar_url as "author.avatar_url", u.created_at as "author.created_at"
-      FROM comments c JOIN users u ON u.id = c.author_id
+        u.id as "author.id",
+        u.username as "author.username",
+        u.email as "author.email",
+        u.avatar_url as "author.avatar_url",
+        u.created_at as "author.created_at"
+      FROM comments c
+      JOIN users u ON u.id = c.author_id
       WHERE c.post_id = ${postId} AND c.id > ${parseInt(cursor, 10)}
-      ORDER BY c.id ASC LIMIT ${limit + 1}`;
+      ORDER BY c.id ASC
+      LIMIT ${limit + 1}`;
     } else {
         query = sql`
       SELECT c.*,
-        u.id as "author.id", u.username as "author.username", u.email as "author.email",
-        u.avatar_url as "author.avatar_url", u.created_at as "author.created_at"
-      FROM comments c JOIN users u ON u.id = c.author_id
+        u.id as "author.id",
+        u.username as "author.username",
+        u.email as "author.email",
+        u.avatar_url as "author.avatar_url",
+        u.created_at as "author.created_at"
+      FROM comments c
+      JOIN users u ON u.id = c.author_id
       WHERE c.post_id = ${postId}
-      ORDER BY c.id ASC LIMIT ${limit + 1}`;
+      ORDER BY c.id ASC
+      LIMIT ${limit + 1}`;
     }
 
     const { rows } = await query;
@@ -223,6 +317,10 @@ export async function selectComments(postId, cursor, limit) {
 
 export async function incrementCommentsCount(postId) {
     await sql`UPDATE posts SET comments_count = comments_count + 1 WHERE id = ${postId}`;
+}
+
+export async function decrementCommentsCount(postId) {
+    await sql`UPDATE posts SET comments_count = GREATEST(comments_count - 1, 0) WHERE id = ${postId}`;
 }
 
 export async function selectLikeStatus(userId, postId) {

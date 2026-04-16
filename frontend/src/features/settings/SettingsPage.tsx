@@ -6,19 +6,34 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useTheme } from '../../context/ThemeContext'
 
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+
 export default function SettingsPage() {
-  const { user, logout } = useAuth()
+  const { user, logout, updateUser } = useAuth()
   const { showToast } = useToast()
   const { theme, toggleTheme } = useTheme()
   const queryClient = useQueryClient()
 
   const [username, setUsername] = useState(user?.username || '')
-  const [avatarUrl, setAvatarUrl] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '')
   const [dateOfBirth, setDateOfBirth] = useState(user?.date_of_birth || '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [selectedTopics, setSelectedTopics] = useState<number[]>([])
+
+  useEffect(() => {
+    setUsername(user?.username || '')
+    setAvatarUrl(user?.avatar_url || '')
+    setDateOfBirth(user?.date_of_birth || '')
+  }, [user])
 
   const { data: preferences } = useQuery({
     queryKey: ['preferences'],
@@ -32,9 +47,21 @@ export default function SettingsPage() {
   }, [preferences])
 
   const updateProfileMutation = useMutation({
-    mutationFn: () => usersApi.updateMe({ username, date_of_birth: dateOfBirth }),
-    onSuccess: () => showToast('Cập nhật thông tin thành công!', 'success'),
-    onError: () => showToast('Cập nhật thất bại. Vui lòng thử lại.', 'error'),
+    mutationFn: () =>
+      usersApi.updateMe({
+        username,
+        date_of_birth: dateOfBirth,
+        avatar_url: avatarUrl,
+      }),
+    onSuccess: updatedUser => {
+      updateUser(updatedUser)
+      queryClient.invalidateQueries({ queryKey: ['user', user?.id] })
+      queryClient.invalidateQueries({ queryKey: ['profile', user?.id] })
+      showToast('Cập nhật thông tin thành công!', 'success')
+    },
+    onError: (error: any) => {
+      showToast(error?.response?.data?.detail || 'Cập nhật thất bại. Vui lòng thử lại.', 'error')
+    },
   })
 
   const changePasswordMutation = useMutation({
@@ -44,7 +71,9 @@ export default function SettingsPage() {
       return usersApi.changePassword(currentPassword, newPassword)
     },
     onSuccess: () => {
-      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('')
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
       showToast('Đổi mật khẩu thành công!', 'success')
     },
     onError: (err: any) => showToast(err.message || 'Đổi mật khẩu thất bại', 'error'),
@@ -67,69 +96,112 @@ export default function SettingsPage() {
 
   const cardClass = 'bg-white dark:bg-dark-card rounded-xl border border-gray-200 dark:border-dark-border p-6 space-y-4'
   const labelClass = 'block text-sm font-medium text-gray-600 dark:text-dark-muted mb-1'
-  const inputClass = 'w-full border border-gray-200 dark:border-dark-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-dark-bg text-gray-900 dark:text-dark-text placeholder:text-gray-400'
+  const inputClass =
+    'w-full border border-gray-200 dark:border-dark-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-dark-bg text-gray-900 dark:text-dark-text placeholder:text-gray-400'
 
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <h1 className="text-xl font-bold text-gray-900 dark:text-dark-text">Cài đặt</h1>
 
-      {/* Thông tin cá nhân */}
       <div className={cardClass}>
         <h2 className="font-semibold text-gray-700 dark:text-dark-text">Thông tin cá nhân</h2>
+
         <div>
           <label className={labelClass}>Tên đăng nhập</label>
           <input type="text" value={username} onChange={e => setUsername(e.target.value)} className={inputClass} />
         </div>
+
         <div>
           <label className={labelClass}>Email</label>
-          <input type="email" value={user?.email || ''} disabled className={`${inputClass} bg-gray-50 dark:bg-dark-border cursor-not-allowed opacity-60`} />
+          <input
+            type="email"
+            value={user?.email || ''}
+            disabled
+            className={`${inputClass} bg-gray-50 dark:bg-dark-border cursor-not-allowed opacity-60`}
+          />
         </div>
+
         <div>
           <label className={labelClass}>Ngày sinh</label>
           <input type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} className={inputClass} />
         </div>
+
         <div>
-          <label className={labelClass}>URL Ảnh đại diện</label>
-          <input type="url" value={avatarUrl} onChange={e => setAvatarUrl(e.target.value)}
-            className={inputClass} placeholder="https://example.com/avatar.jpg" />
-          <p className="text-xs text-gray-400 dark:text-dark-muted mt-1">Nhập URL hình ảnh để cập nhật ảnh đại diện (sẽ cập nhật sau)</p>
+          <label className={labelClass}>URL ảnh đại diện</label>
+          <input
+            type="url"
+            value={avatarUrl}
+            onChange={e => setAvatarUrl(e.target.value)}
+            className={inputClass}
+            placeholder="https://example.com/avatar.jpg"
+          />
+          <p className="text-xs text-gray-400 dark:text-dark-muted mt-1">
+            Bạn có thể nhập URL ảnh trực tiếp hoặc chọn ảnh từ máy bên dưới.
+          </p>
         </div>
+
+        <div>
+          <label className={labelClass}>Chọn ảnh từ máy</label>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={async e => {
+              const file = e.target.files?.[0]
+              if (!file) return
+              const dataUrl = await fileToDataUrl(file)
+              setAvatarUrl(dataUrl)
+            }}
+            className={inputClass}
+          />
+        </div>
+
+        {avatarUrl && (
+          <div className="pt-2">
+            <p className="text-xs text-gray-400 dark:text-dark-muted mb-2">Xem trước</p>
+            <img
+              src={avatarUrl}
+              alt="Avatar preview"
+              className="w-16 h-16 rounded-full object-cover border border-gray-200 dark:border-dark-border"
+            />
+          </div>
+        )}
+
         <div className="pt-2">
-          <button onClick={() => updateProfileMutation.mutate()} disabled={updateProfileMutation.isPending}
-            className="bg-blue-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50">
+          <button
+            onClick={() => updateProfileMutation.mutate()}
+            disabled={updateProfileMutation.isPending}
+            className="bg-blue-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+          >
             {updateProfileMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
         </div>
       </div>
 
-      {/* Đổi mật khẩu */}
       <div className={cardClass}>
         <h2 className="font-semibold text-gray-700 dark:text-dark-text">Đổi mật khẩu</h2>
         <div>
           <label className={labelClass}>Mật khẩu hiện tại</label>
-          <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)}
-            className={inputClass} placeholder="••••••••" />
+          <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className={inputClass} />
         </div>
         <div>
           <label className={labelClass}>Mật khẩu mới</label>
-          <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
-            className={inputClass} placeholder="Tối thiểu 6 ký tự" />
+          <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} className={inputClass} />
         </div>
         <div>
           <label className={labelClass}>Xác nhận mật khẩu mới</label>
-          <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
-            className={inputClass} placeholder="Nhập lại mật khẩu mới" />
+          <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={inputClass} />
         </div>
         <div className="pt-2">
-          <button onClick={() => changePasswordMutation.mutate()}
+          <button
+            onClick={() => changePasswordMutation.mutate()}
             disabled={changePasswordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
-            className="bg-blue-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50">
+            className="bg-blue-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+          >
             {changePasswordMutation.isPending ? 'Đang đổi...' : 'Đổi mật khẩu'}
           </button>
         </div>
       </div>
 
-      {/* Sở thích */}
       <div className={cardClass}>
         <h2 className="font-semibold text-gray-700 dark:text-dark-text mb-1">Chủ đề bạn quan tâm</h2>
         <p className="text-sm text-gray-500 dark:text-dark-muted mb-4">
@@ -137,14 +209,16 @@ export default function SettingsPage() {
         </p>
         <TopicSelector selected={selectedTopics} onChange={setSelectedTopics} />
         <div className="pt-4 border-t border-gray-100 dark:border-dark-border">
-          <button onClick={() => updatePreferencesMutation.mutate()} disabled={updatePreferencesMutation.isPending}
-            className="bg-blue-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50">
+          <button
+            onClick={() => updatePreferencesMutation.mutate()}
+            disabled={updatePreferencesMutation.isPending}
+            className="bg-blue-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-50"
+          >
             {updatePreferencesMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
         </div>
       </div>
 
-      {/* Giao diện */}
       <div className={cardClass}>
         <h2 className="font-semibold text-gray-700 dark:text-dark-text">Giao diện</h2>
         <div className="flex items-center justify-between">
@@ -163,7 +237,26 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Xóa tài khoản */}
+      <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4 mt-6">
+        <div>
+          <h2 className="font-semibold text-gray-800 dark:text-gray-200">Đăng xuất</h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+            Đăng xuất khỏi tài khoản hiện tại trên thiết bị này.
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            if (window.confirm('Bạn có chắc muốn đăng xuất không?')) {
+              logout()
+            }
+          }}
+          className="bg-gray-900 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600"
+        >
+          Đăng xuất
+        </button>
+      </div>
+
       <div className="bg-red-50 dark:bg-red-900/20 rounded-xl border border-red-200 dark:border-red-800 p-6 space-y-4">
         <div>
           <h2 className="font-semibold text-red-600 dark:text-red-400">Xóa tài khoản</h2>
@@ -171,9 +264,14 @@ export default function SettingsPage() {
             Khi xóa, toàn bộ bài viết, bình luận và dữ liệu của bạn sẽ bị mất vĩnh viễn.
           </p>
         </div>
-        <button onClick={() => window.confirm('Bạn có chắc muốn xóa tài khoản? Hành động này không thể hoàn tác.') && deleteAccountMutation.mutate()}
+        <button
+          onClick={() =>
+            window.confirm('Bạn có chắc muốn xóa tài khoản? Hành động này không thể hoàn tác.') &&
+            deleteAccountMutation.mutate()
+          }
           disabled={deleteAccountMutation.isPending}
-          className="bg-red-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-red-600 disabled:opacity-50">
+          className="bg-red-500 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-red-600 disabled:opacity-50"
+        >
           {deleteAccountMutation.isPending ? 'Đang xóa...' : 'Xóa tài khoản'}
         </button>
       </div>

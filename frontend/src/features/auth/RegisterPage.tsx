@@ -26,8 +26,10 @@ export default function RegisterPage() {
         const [d, m, y] = dateOfBirth.split('/')
         dateOfBirth = `${y}-${m}-${d}`
       }
+      /*await register({ ...form, date_of_birth: dateOfBirth })
+      navigate('/login')*/
       await register({ ...form, date_of_birth: dateOfBirth })
-      navigate('/login')
+      navigate('/feed')
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } } }
       setError(e.response?.data?.detail || 'Đăng ký thất bại. Vui lòng thử lại.')

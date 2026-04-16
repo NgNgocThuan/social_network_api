@@ -1,12 +1,10 @@
-// Shared TypeScript types mirroring backend Pydantic schemas
-
 export interface User {
   id: number
   username: string
   email: string
   avatar_url?: string
-  date_of_birth: string | null
-  is_admin: boolean
+  date_of_birth?: string
+  is_admin?: boolean
   created_at: string
 }
 
@@ -25,6 +23,7 @@ export interface Topic {
 export interface Post {
   id: number
   content: string
+  image_url?: string | null
   author_id: number
   created_at: string
   updated_at: string
@@ -45,6 +44,7 @@ export interface Comment {
   author_id: number
   parent_id: number | null
   created_at: string
+  updated_at?: string
   author: User | null
 }
 
@@ -70,6 +70,22 @@ export interface PreferenceWithTopics {
 export interface BookmarksResponse {
   posts: Post[]
   next_cursor: string | null
+}
+
+export interface Notification {
+  id: number
+  user_id: number
+  type: 'like' | 'comment' | 'follow' | 'mention'
+  data: {
+    actor_username?: string
+    actor_id?: number
+    post_id?: number
+    comment_id?: number
+    message?: string
+  }
+  actor_avatar_url?: string | null
+  is_read: boolean
+  created_at: string
 }
 
 export interface NotificationsResponse {

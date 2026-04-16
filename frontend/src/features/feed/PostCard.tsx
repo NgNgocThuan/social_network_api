@@ -1,314 +1,244 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
-import { postsApi } from '../../services/posts';
-import { bookmarksApi } from '../../services/bookmarks';
-import { api } from '../../lib/api';
-import type { PostWithScore, Topic, LikeStatus } from '../../services/types';
-import Avatar from '../../components/ui/Avatar';
-import TopicBadge from '../../components/ui/TopicBadge';
-import TopicSelector from '../../components/ui/TopicSelector';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+import { postsApi } from '../../services/posts'
+import { bookmarksApi } from '../../services/bookmarks'
+import type { LikeStatus, PostWithScore } from '../../services/types'
+import Avatar from '../../components/ui/Avatar'
+import TopicBadge from '../../components/ui/TopicBadge'
+import { useAuth } from '../../context/AuthContext'
+import { useToast } from '../../context/ToastContext'
 
-interface PostCardProps {
-    post: PostWithScore;
+type Props = {
+  post: PostWithScore
 }
 
 function timeAgo(dateStr: string) {
-    const now = Date.now();
-    const then = new Date(dateStr).getTime();
-    const diff = Math.floor((now - then) / 1000);
-    if (diff < 60) return `${diff}s trước`;
-    if (diff < 3600) return `${Math.floor(diff / 60)}p trước`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h trước`;
-    return `${Math.floor(diff / 86400)}d trước`;
+  const now = Date.now()
+  const then = new Date(dateStr).getTime()
+  const diff = Math.floor((now - then) / 1000)
+
+  if (diff < 60) return `${diff}s`
+  if (diff < 3600) return `${Math.floor(diff / 60)}p`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h`
+  return `${Math.floor(diff / 86400)}d`
 }
 
-export default function PostCard({ post }: PostCardProps) {
-    const { user } = useAuth();
-    const { showToast } = useToast();
-    const queryClient = useQueryClient();
-    const { data: likeStatus } = useQuery({
-        queryKey: ['likeStatus', post.id],
-        queryFn: () =>
-            api
-                .get<LikeStatus>(`/likes/posts/${post.id}/status/`)
-                .then((r) => r.data),
-        staleTime: 300000
-    });
+export default function PostCard({ post }: Props) {
+  const { user } = useAuth()
+  const { showToast } = useToast()
+  const queryClient = useQueryClient()
 
-    const { data: bookmarkStatus, isLoading: isBookmarkLoading } = useQuery({
-        queryKey: ['bookmarkStatus', post.id],
-        queryFn: () =>
-            api
-                .get<{
-                    bookmarked: boolean;
-                }>(`/bookmarks/posts/${post.id}/status`)
-                .then((r) => r.data),
-        staleTime: 300000
-    });
+  const [liked, setLiked] = useState(false)
+  const [likeCount, setLikeCount] = useState(post.likes_count)
+  const [bookmarked, setBookmarked] = useState(false)
 
-    const [liked, setLiked] = useState(false);
-    const [bookmarked, setBookmarked] = useState(false);
+  const likeInFlightRef = useRef(false)
+  const bookmarkInFlightRef = useRef(false)
 
-    React.useEffect(() => {
-        if (likeStatus) setLiked(likeStatus.liked);
-    }, [likeStatus]);
-    React.useEffect(() => {
-        if (bookmarkStatus) setBookmarked(bookmarkStatus.bookmarked);
-    }, [bookmarkStatus]);
+  const postUrl = useMemo(() => `/posts/${post.id}`, [post.id])
 
-    const [likeCount, setLikeCount] = useState(post.likes_count);
-    const [editing, setEditing] = useState(false);
-    const [editContent, setEditContent] = useState(post.content);
-    const [editTopics, setEditTopics] = useState<number[]>(
-        post.topics.map((t: Topic) => t.id)
-    );
-    const [confirmDelete, setConfirmDelete] = useState(false);
+  const { data: likeStatus } = useQuery({
+    queryKey: ['like-status', post.id],
+    queryFn: () =>
+      api.get<LikeStatus>(`/likes/posts/${post.id}/status/`).then(r => r.data),
+    enabled: !!user,
+    staleTime: 300000,
+    retry: 1,
+  })
 
-    const isOwner = user?.id === post.author_id;
+  useEffect(() => {
+    setLikeCount(post.likes_count)
+  }, [post.likes_count])
 
-    const likeMutation = useMutation({
-        mutationFn: () =>
-            liked ? postsApi.unlikePost(post.id) : postsApi.likePost(post.id),
-        onMutate: () => {
-            const prevLiked = liked;
-            const prevCount = likeCount;
-            setLiked(!liked);
-            setLikeCount((c: number) => c + (liked ? -1 : 1));
-            return { prevLiked, prevCount };
-        },
-        onError: (_error, _vars, context) => {
-            if (context) {
-                setLiked(context.prevLiked);
-                setLikeCount(context.prevCount);
-            }
-        },
-        onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: ['feed'] });
-            queryClient.invalidateQueries({
-                queryKey: ['likeStatus', post.id]
-            });
-        }
-    });
-
-    const editMutation = useMutation({
-        mutationFn: () => postsApi.updatePost(post.id, editContent, editTopics),
-        onSuccess: (updated) => {
-            queryClient.setQueryData(
-                ['feed'],
-                (old: PostWithScore[] | undefined) =>
-                    old?.map((p: PostWithScore) =>
-                        p.id === post.id
-                            ? { ...p, ...(updated as PostWithScore) }
-                            : p
-                    )
-            );
-            queryClient.setQueryData(['post', String(post.id)], updated);
-            setEditing(false);
-            showToast('Đã cập nhật bài viết', 'success');
-        },
-        onError: () => {
-            showToast('Cập nhật thất bại', 'error');
-        }
-    });
-
-    const deleteMutation = useMutation({
-        mutationFn: () => postsApi.deletePost(post.id),
-        onSuccess: () => {
-            queryClient.setQueryData(
-                ['feed'],
-                (old: PostWithScore[] | undefined) =>
-                    old?.filter((p) => p.id !== post.id)
-            );
-            showToast('Đã xóa bài viết', 'success');
-        },
-        onError: () => {
-            showToast('Xóa thất bại', 'error');
-        }
-    });
-
-    const bookmarkMutation = useMutation({
-        mutationFn: async () => {
-            const current = await api
-                .get<{
-                    bookmarked: boolean;
-                }>(`/bookmarks/posts/${post.id}/status`)
-                .then((r) => r.data.bookmarked);
-            return current
-                ? bookmarksApi.unbookmark(post.id)
-                : bookmarksApi.bookmark(post.id);
-        },
-        onSuccess: (result) => {
-            setBookmarked(result.bookmarked);
-        },
-        onError: () => {
-            showToast('Không thể lưu bài viết', 'error');
-        },
-        onSettled: () => {
-            queryClient.invalidateQueries({
-                queryKey: ['bookmarkStatus', post.id]
-            });
-            queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
-        }
-    });
-
-    if (editing) {
-        return (
-            <div className='bg-white dark:bg-dark-card rounded-xl border border-gray-200 dark:border-dark-border p-4 space-y-3'>
-                <textarea
-                    value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
-                    className='w-full border border-gray-200 dark:border-dark-border rounded-lg p-3 text-sm resize-none focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-dark-bg text-gray-900 dark:text-dark-text'
-                    rows={4}
-                />
-                <TopicSelector selected={editTopics} onChange={setEditTopics} />
-                <div className='flex gap-2 justify-end'>
-                    <button
-                        onClick={() => setEditing(false)}
-                        className='px-4 py-2 rounded-lg text-sm text-gray-600 dark:text-dark-muted hover:bg-gray-100 dark:hover:bg-dark-border'
-                    >
-                        Hủy
-                    </button>
-                    <button
-                        onClick={() => editMutation.mutate()}
-                        disabled={editMutation.isPending || !editContent.trim()}
-                        className='px-4 py-2 rounded-lg text-sm bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50'
-                    >
-                        {editMutation.isPending ? 'Đang lưu...' : 'Lưu'}
-                    </button>
-                </div>
-            </div>
-        );
+  useEffect(() => {
+    if (!user) {
+      setLiked(false)
+      return
     }
+    if (likeStatus) {
+      setLiked(likeStatus.liked)
+    }
+  }, [user, likeStatus])
 
-    return (
-        <div className='bg-white dark:bg-dark-card rounded-xl border border-gray-200 dark:border-dark-border p-4 space-y-3'>
-            {/* Header */}
-            <div className='flex items-center gap-3'>
-                {post.author && (
-                    <Link to={`/profile/${post.author.id}`}>
-                        <Avatar
-                            username={post.author.username}
-                            avatarUrl={post.author.avatar_url}
-                        />
-                    </Link>
-                )}
-                <div className='flex-1 min-w-0'>
-                    {post.author && (
-                        <Link
-                            to={`/profile/${post.author.id}`}
-                            className='font-semibold text-gray-900 dark:text-dark-text hover:text-blue-500'
-                        >
-                            {post.author.username}
-                        </Link>
-                    )}
-                    <div className='text-xs text-gray-400 dark:text-dark-muted'>
-                        {timeAgo(post.created_at)}
-                    </div>
-                </div>
-                {post.feed_score > 0 && (
-                    <span className='text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full'>
-                        {post.feed_score === 3
-                            ? '⭐ For You'
-                            : post.feed_score === 2
-                              ? '🏷️ Phù hợp'
-                              : '👥 Follow'}
-                    </span>
-                )}
-                {isOwner && (
-                    <div className='flex gap-1'>
-                        <button
-                            onClick={() => setEditing(true)}
-                            className='p-1.5 rounded-lg text-gray-400 dark:text-dark-muted hover:text-blue-500 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors'
-                            title='Sửa'
-                        >
-                            ✏️
-                        </button>
-                        {confirmDelete ? (
-                            <div className='flex items-center gap-1'>
-                                <button
-                                    onClick={() => deleteMutation.mutate()}
-                                    disabled={deleteMutation.isPending}
-                                    className='px-2 py-1 rounded text-xs bg-red-500 text-white hover:bg-red-600'
-                                >
-                                    Xóa?
-                                </button>
-                                <button
-                                    onClick={() => setConfirmDelete(false)}
-                                    className='px-2 py-1 rounded text-xs text-gray-500 dark:text-dark-muted hover:bg-gray-100 dark:hover:bg-dark-border'
-                                >
-                                    Hủy
-                                </button>
-                            </div>
-                        ) : (
-                            <button
-                                onClick={() => setConfirmDelete(true)}
-                                className='p-1.5 rounded-lg text-gray-400 dark:text-dark-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors'
-                                title='Xóa'
-                            >
-                                🗑️
-                            </button>
-                        )}
-                    </div>
-                )}
-            </div>
+  const likeMutation = useMutation({
+    mutationFn: async () => {
+      if (!user) {
+        throw new Error('Bạn cần đăng nhập để thích bài viết')
+      }
+      if (likeInFlightRef.current) {
+        return null
+      }
 
-            {/* Content */}
-            <Link to={`/posts/${post.id}`} className='block'>
-                <p className='text-gray-800 dark:text-dark-text whitespace-pre-wrap break-words'>
-                    {post.content}
-                </p>
+      likeInFlightRef.current = true
+      const previousLiked = liked
+
+      // optimistic update controlled
+      setLiked(!previousLiked)
+      setLikeCount(c => c + (previousLiked ? -1 : 1))
+
+      try {
+        if (previousLiked) {
+          await postsApi.unlikePost(post.id)
+        } else {
+          await postsApi.likePost(post.id)
+        }
+        return { nextLiked: !previousLiked }
+      } catch (error: any) {
+        // rollback
+        setLiked(previousLiked)
+        setLikeCount(c => c + (previousLiked ? 1 : -1))
+        throw error
+      } finally {
+        likeInFlightRef.current = false
+      }
+    },
+    onSuccess: (result) => {
+      if (!result) return
+      showToast(result.nextLiked ? 'Đã tim bài viết' : 'Đã bỏ tim bài viết', 'success')
+    },
+    onError: (error: any) => {
+      showToast(
+        error?.response?.data?.detail || error?.message || 'Không thể thích bài viết',
+        'error'
+      )
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['post', String(post.id)] })
+      queryClient.invalidateQueries({ queryKey: ['like-status', post.id] })
+    },
+  })
+
+  const bookmarkMutation = useMutation({
+    mutationFn: async () => {
+      if (!user) {
+        throw new Error('Bạn cần đăng nhập để lưu bài viết')
+      }
+      if (bookmarkInFlightRef.current) {
+        return null
+      }
+
+      bookmarkInFlightRef.current = true
+      const previousBookmarked = bookmarked
+      setBookmarked(!previousBookmarked)
+
+      try {
+        if (previousBookmarked) {
+          await bookmarksApi.unbookmark(post.id)
+        } else {
+          await bookmarksApi.bookmark(post.id)
+        }
+        return { nextBookmarked: !previousBookmarked }
+      } catch (error) {
+        setBookmarked(previousBookmarked)
+        throw error
+      } finally {
+        bookmarkInFlightRef.current = false
+      }
+    },
+    onSuccess: (result) => {
+      if (!result) return
+      showToast(result.nextBookmarked ? 'Đã lưu bài viết' : 'Đã bỏ lưu bài viết', 'success')
+    },
+    onError: (error: any) => {
+      showToast(
+        error?.response?.data?.detail || error?.message || 'Không thể lưu bài viết',
+        'error'
+      )
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookmarks'] })
+      queryClient.invalidateQueries({ queryKey: ['bookmark-status', post.id] })
+    },
+  })
+
+  return (
+    <article className="bg-white dark:bg-dark-card rounded-xl border border-gray-200 dark:border-dark-border p-4">
+      <div className="flex items-start gap-3">
+        <Link to={`/profile/${post.author?.id}`}>
+          <Avatar
+            username={post.author?.username || 'User'}
+            avatarUrl={post.author?.avatar_url}
+            size="sm"
+          />
+        </Link>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              to={`/profile/${post.author?.id}`}
+              className="font-semibold text-gray-900 dark:text-dark-text hover:text-blue-500"
+            >
+              {post.author?.username}
             </Link>
 
-            {/* Topics */}
-            {post.topics.length > 0 && (
-                <div className='flex flex-wrap gap-1.5'>
-                    {post.topics.map((t: Topic) => (
-                        <TopicBadge key={t.id} topic={t} />
-                    ))}
-                </div>
+            <span className="text-xs text-gray-400 dark:text-dark-muted">
+              · {timeAgo(post.created_at)}
+            </span>
+          </div>
+
+          <Link to={postUrl} className="block mt-2">
+            <p className="text-sm text-gray-800 dark:text-dark-text whitespace-pre-wrap">
+              {post.content}
+            </p>
+
+            {post.image_url && (
+              <img
+                src={post.image_url}
+                alt="Post"
+                className="mt-3 w-full max-h-96 rounded-xl object-cover border border-gray-200 dark:border-dark-border"
+              />
             )}
+          </Link>
 
-            {/* Actions */}
-            <div className='flex items-center gap-4 pt-1 border-t border-gray-100 dark:border-dark-border'>
-                <button
-                    onClick={() => likeMutation.mutate()}
-                    disabled={likeMutation.isPending}
-                    className={`flex items-center gap-1.5 text-sm transition-colors ${
-                        liked
-                            ? 'text-red-500'
-                            : 'text-gray-500 dark:text-dark-muted hover:text-red-400'
-                    }`}
-                >
-                    <span>{liked ? '❤️' : '🤍'}</span>
-                    <span>{likeCount}</span>
-                </button>
-
-                <Link
-                    to={`/posts/${post.id}`}
-                    className='flex items-center gap-1.5 text-sm text-gray-500 dark:text-dark-muted hover:text-blue-500 dark:hover:text-blue-400 transition-colors'
-                >
-                    <span>💬</span>
-                    <span>{post.comments_count}</span>
-                </Link>
-
-                <button
-                    onClick={() => user && bookmarkMutation.mutate()}
-                    disabled={
-                        !user || bookmarkMutation.isPending || isBookmarkLoading
-                    }
-                    className={`ml-auto flex items-center gap-1.5 text-sm transition-colors ${
-                        bookmarked
-                            ? 'text-yellow-500'
-                            : 'text-gray-500 dark:text-dark-muted hover:text-yellow-400'
-                    }`}
-                    title={bookmarked ? 'Bỏ lưu' : 'Lưu bài viết'}
-                >
-                    <span>{bookmarked ? '🔖' : '💾'}</span>
-                </button>
+          {post.topics?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {post.topics.map(topic => (
+                <TopicBadge key={topic.id} topic={topic} />
+              ))}
             </div>
+          )}
+
+          <div className="flex items-center gap-4 mt-4 pt-3 border-t border-gray-100 dark:border-dark-border">
+            <button
+              onClick={() => likeMutation.mutate()}
+              disabled={likeMutation.isPending}
+              title={user ? (liked ? 'Bỏ tim' : 'Thích bài viết') : 'Bạn cần đăng nhập'}
+              className={`flex items-center gap-1.5 text-sm transition-colors ${
+                liked
+                  ? 'text-red-500'
+                  : 'text-gray-500 dark:text-dark-muted hover:text-red-400'
+              } disabled:opacity-60`}
+            >
+              <span>{liked ? '❤️' : '🤍'}</span>
+              <span>{likeCount}</span>
+            </button>
+
+            <Link
+              to={postUrl}
+              className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-dark-muted hover:text-blue-500"
+            >
+              <span>💬</span>
+              <span>{post.comments_count}</span>
+            </Link>
+
+            <button
+              onClick={() => bookmarkMutation.mutate()}
+              disabled={bookmarkMutation.isPending}
+              title={user ? (bookmarked ? 'Bỏ lưu' : 'Lưu bài viết') : 'Bạn cần đăng nhập'}
+              className={`ml-auto text-sm transition-colors ${
+                bookmarked
+                  ? 'text-yellow-500'
+                  : 'text-gray-500 dark:text-dark-muted hover:text-yellow-500'
+              } disabled:opacity-60`}
+            >
+              {bookmarked ? '🔖' : '💾'}
+            </button>
+          </div>
         </div>
-    );
+      </div>
+    </article>
+  )
 }

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { postsApi } from '../../services/posts'
@@ -18,7 +18,6 @@ export default function SearchPage() {
   const [posts, setPosts] = useState<Post[]>([])
   const [hasMorePosts, setHasMorePosts] = useState(true)
   const [isLoadingPosts, setIsLoadingPosts] = useState(false)
-  const [_searchTrigger, setSearchTrigger] = useState(0)
 
   const handleSearchInput = (value: string) => {
     setQuery(value)
@@ -36,7 +35,6 @@ export default function SearchPage() {
     setPosts([])
     setPostCursor(null)
     setHasMorePosts(true)
-    setSearchTrigger(prev => prev + 1)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -45,21 +43,25 @@ export default function SearchPage() {
     }
   }
 
-  // ── Posts search ──
-  const {
-    isLoading: isLoadingPostsInitial,
-  } = useQuery({
-    queryKey: ['search', 'posts', debouncedQuery, 0],
+  const { data: initialPostsData, isLoading: isLoadingPostsInitial } = useQuery({
+    queryKey: ['search', 'posts', debouncedQuery],
     queryFn: () => postsApi.searchPosts(debouncedQuery, undefined, 20),
-    enabled: debouncedQuery.length > 0 && postCursor === null,
+    enabled: debouncedQuery.length > 0 && activeTab === 'posts',
   })
 
-  // Load more posts
+  useEffect(() => {
+    if (initialPostsData) {
+      setPosts(initialPostsData.items)
+      setPostCursor(initialPostsData.next_cursor)
+      setHasMorePosts(initialPostsData.next_cursor !== null)
+    }
+  }, [initialPostsData])
+
   const loadMorePosts = useCallback(async () => {
-    if (!hasMorePosts || !debouncedQuery || isLoadingPosts) return
+    if (!hasMorePosts || !debouncedQuery || isLoadingPosts || !postCursor) return
     setIsLoadingPosts(true)
     try {
-      const data = await postsApi.searchPosts(debouncedQuery, postCursor ?? undefined, 20)
+      const data = await postsApi.searchPosts(debouncedQuery, postCursor, 20)
       setPosts(prev => [...prev, ...data.items])
       setPostCursor(data.next_cursor)
       setHasMorePosts(data.next_cursor !== null)
@@ -74,7 +76,6 @@ export default function SearchPage() {
     onLoadMore: loadMorePosts,
   })
 
-  // ── Users search ──
   const { data: users, isLoading: isLoadingUsers } = useQuery({
     queryKey: ['search', 'users', debouncedQuery],
     queryFn: () => usersApi.searchUsers(debouncedQuery),
@@ -82,15 +83,22 @@ export default function SearchPage() {
   })
 
   const showInitial = debouncedQuery.length === 0
-  const showNoResults = debouncedQuery.length > 0 && !isLoadingPostsInitial && activeTab === 'posts' && posts.length === 0
-  const showNoUsers = debouncedQuery.length > 0 && !isLoadingUsers && activeTab === 'users' && (users?.length ?? 0) === 0
+  const showNoResults =
+    debouncedQuery.length > 0 &&
+    !isLoadingPostsInitial &&
+    activeTab === 'posts' &&
+    posts.length === 0
+
+  const showNoUsers =
+    debouncedQuery.length > 0 &&
+    !isLoadingUsers &&
+    activeTab === 'users' &&
+    (users?.length ?? 0) === 0
 
   return (
     <div className="space-y-4 max-w-xl mx-auto">
-      {/* Header */}
       <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">Tìm kiếm</h1>
 
-      {/* Search input */}
       <div className="flex gap-2">
         <input
           type="text"
@@ -108,7 +116,6 @@ export default function SearchPage() {
         </button>
       </div>
 
-      {/* Tabs */}
       {debouncedQuery.length > 0 && (
         <div className="flex gap-1 border-b border-gray-200 dark:border-gray-700">
           <button
@@ -134,7 +141,6 @@ export default function SearchPage() {
         </div>
       )}
 
-      {/* Initial state */}
       {showInitial && (
         <div className="text-center py-12">
           <p className="text-5xl mb-3">🔍</p>
@@ -143,10 +149,8 @@ export default function SearchPage() {
         </div>
       )}
 
-      {/* Posts tab */}
       {activeTab === 'posts' && debouncedQuery.length > 0 && (
         <div className="space-y-4">
-          {/* Initial loading */}
           {isLoadingPostsInitial && (
             <div className="space-y-4">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -155,7 +159,6 @@ export default function SearchPage() {
             </div>
           )}
 
-          {/* No results */}
           {showNoResults && (
             <div className="text-center py-12">
               <p className="text-5xl mb-3">📭</p>
@@ -164,21 +167,16 @@ export default function SearchPage() {
             </div>
           )}
 
-          {/* Posts list */}
           {!isLoadingPostsInitial && posts.length > 0 && (
             <div className="space-y-4">
               {posts.map((post, idx) => (
-                <div
-                  key={post.id}
-                  ref={idx === posts.length - 1 ? lastPostRef : undefined}
-                >
+                <div key={post.id} ref={idx === posts.length - 1 ? lastPostRef : undefined}>
                   <PostCardSimple post={post} />
                 </div>
               ))}
             </div>
           )}
 
-          {/* Loading more */}
           {isLoadingPosts && posts.length > 0 && (
             <div className="space-y-4">
               {Array.from({ length: 2 }).map((_, i) => (
@@ -187,7 +185,6 @@ export default function SearchPage() {
             </div>
           )}
 
-          {/* End of list */}
           {!hasMorePosts && posts.length > 0 && (
             <p className="text-center text-sm text-gray-400 dark:text-gray-500 py-4">
               Đã hiển thị tất cả kết quả
@@ -196,12 +193,9 @@ export default function SearchPage() {
         </div>
       )}
 
-      {/* Users tab */}
       {activeTab === 'users' && debouncedQuery.length > 0 && (
         <div className="space-y-3">
-          {isLoadingUsers && (
-            <UserListSkeleton count={6} />
-          )}
+          {isLoadingUsers && <UserListSkeleton count={6} />}
 
           {showNoUsers && (
             <div className="text-center py-12">
@@ -219,9 +213,9 @@ export default function SearchPage() {
                   to={`/profile/${u.id}`}
                   className="flex items-center gap-3 p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
                 >
-                  <Avatar username={u.username} avatarUrl={(u as any).avatar_url} size="sm" />
+                  <Avatar username={u.username} avatarUrl={u.avatar_url} size="sm" />
                   <div className="min-w-0">
-                    <div className="font-medium text-gray-900 dark:text-gray-100 text-sm truncate">{u.username}</div>
+                    <div className="font-medium text-gray-900 dark:text-gray-100 truncate text-sm">{u.username}</div>
                     <div className="text-xs text-gray-400 dark:text-gray-500 truncate">{u.email}</div>
                   </div>
                 </Link>
@@ -234,34 +228,35 @@ export default function SearchPage() {
   )
 }
 
-// Simple post card for search results (inline, no full PostCard import)
 function PostCardSimple({ post }: { post: Post }) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
-      <div className="flex items-center gap-3">
-        {post.author && (
-          <Link to={`/profile/${post.author.id}`}>
-            <Avatar username={post.author.username} avatarUrl={post.author.avatar_url} size="sm" />
-          </Link>
-        )}
-        <div className="flex-1 min-w-0">
-          {post.author && (
-            <Link to={`/profile/${post.author.id}`} className="font-semibold text-gray-900 dark:text-gray-100 hover:text-blue-500 text-sm">
-              {post.author.username}
-            </Link>
-          )}
+    <Link
+      to={`/posts/${post.id}`}
+      className="block bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
+    >
+      <div className="flex items-center gap-3 mb-3">
+        {post.author && <Avatar username={post.author.username} avatarUrl={post.author.avatar_url} size="sm" />}
+        <div className="min-w-0">
+          <div className="font-medium text-gray-900 dark:text-gray-100 text-sm truncate">
+            {post.author?.username}
+          </div>
+          <div className="text-xs text-gray-400 dark:text-gray-500">
+            {new Date(post.created_at).toLocaleString()}
+          </div>
         </div>
-        <Link to={`/posts/${post.id}`} className="text-xs text-blue-500 hover:text-blue-600 dark:text-blue-400 shrink-0">
-          Xem →
-        </Link>
       </div>
-      <Link to={`/posts/${post.id}`} className="block">
-        <p className="text-gray-700 dark:text-gray-300 text-sm line-clamp-2">{post.content}</p>
-      </Link>
-      <div className="flex items-center gap-3 text-xs text-gray-400 dark:text-gray-500">
-        <span>❤️ {post.likes_count}</span>
-        <span>💬 {post.comments_count}</span>
-      </div>
-    </div>
+
+      <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap line-clamp-4">
+        {post.content}
+      </p>
+
+      {post.image_url && (
+        <img
+          src={post.image_url}
+          alt="Post"
+          className="mt-3 w-full max-h-96 rounded-xl object-cover border border-gray-200 dark:border-gray-700"
+        />
+      )}
+    </Link>
   )
 }
